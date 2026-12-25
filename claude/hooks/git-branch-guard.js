@@ -22,10 +22,39 @@
 
 const { execSync } = require("child_process");
 const fs = require("fs");
+const path = require("path");
 
 const PROTECTED = new Set(["main", "master", "develop", "homolog", "trunk"]);
 
+// Projects whose own PreToolUse gate already DENIES commit/push on main, forced push, etc.
+// There, "ask" is redundant and stalls unattended runs: stay silent instead.
+// Commands that reach another repo (WSL, or -C elsewhere) keep the prompt.
+// The list is local and unversioned: self-gated-projects.json, next to this file.
+// Missing or unreadable file means no project is exempt.
+function selfGatedRoots() {
+  try {
+    const list = JSON.parse(fs.readFileSync(path.join(__dirname, "self-gated-projects.json"), "utf8"));
+    return Array.isArray(list) ? list.map(norm).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function norm(p) {
+  return String(p || "").replace(/\\/g, "/").replace(/^\/([a-z])\//i, "$1:/").replace(/\/+$/, "").toLowerCase();
+}
+
+function selfGated() {
+  const root = norm(process.env.CLAUDE_PROJECT_DIR);
+  if (!root || !selfGatedRoots().includes(root)) return false;
+  if (!fs.existsSync(`${root}/.claude/hooks/gate_commit.py`)) return false;
+  if (/wsl/i.test(cmd) || /wsl/i.test(String(input.cwd || ""))) return false;
+  const dirs = [...cmd.matchAll(/\bgit\s+-C\s+(?:"([^"]+)"|'([^']+)'|(\S+))/g)];
+  return dirs.every((m) => norm(m[1] || m[2] || m[3]) === root);
+}
+
 function emit(decision, reason) {
+  if (decision === "ask" && selfGated()) passthrough();
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
