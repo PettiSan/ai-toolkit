@@ -28,6 +28,20 @@ já basta para gatear.
 - `main`/`master`/`develop`/`homolog`/`trunk` → `ask`.
 - Branch indeterminada (rev-parse falhou, detached HEAD) → `ask` (fail-safe).
 
+### Projeto com trava própria
+
+Projeto que já tem um hook que **nega** commit/push na `main` não precisa do `ask`, que só
+trava execução sem ninguém olhando. Nele o guard fica em silêncio e quem decide é a trava do
+projeto. Para valer, as três condições juntas:
+
+- a raiz do projeto está em `~/.claude/hooks/self-gated-projects.json` (lista JSON de caminhos,
+  local e **não versionada**; sem o arquivo, nenhum projeto é dispensado);
+- existe `.claude/hooks/gate_commit.py` nessa raiz;
+- o comando não alcança outro repositório (WSL ou `-C` para outro caminho seguem com `ask`).
+
+O guard só confere que a trava existe, não o que ela faz: antes de incluir um projeto, teste que
+ela nega push na `main`.
+
 ### Limitação conhecida
 
 Dentro de **worktree criado pelo Desktop**, o `.git` aponta para um path UNC
